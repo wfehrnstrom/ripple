@@ -1,5 +1,6 @@
 from typing import Optional
 
+
 class Artist:
     schema_version: str = "1.0.0"
     rb_id: Optional[str]

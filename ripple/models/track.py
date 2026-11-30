@@ -9,9 +9,11 @@ from ripple.models.artist import Artist
 from ripple.models.streaming_service import StreamingService
 from ripple.gateways.rekordbox_gateway import RekordboxGateway
 
+
 class DbBindingError(Exception):
     def __init__(self, message):
         self.message = message
+
 
 class Track:
     # unique ID for the track as maintained in the ripple database.
@@ -67,9 +69,12 @@ class Track:
 
         t.streaming_url = None
         for external_link in external_links:
-            if external_link and external_link.meta and external_link.meta.type == "TIDAL_SHARING":
+            if (
+                external_link
+                and external_link.meta
+                and external_link.meta.type == "TIDAL_SHARING"
+            ):
                 t.streaming_url = external_link.href
-
 
         # Set Streaming/Provenance related attributes
         t.streaming_service = StreamingService.TIDAL
@@ -78,7 +83,9 @@ class Track:
             t.streaming_urls = {t.streaming_service: t.streaming_url}
 
         t.streaming_id = track_data.id
-        t.filename = Track._get_streaming_filename_for_track(t.streaming_service, t.streaming_id)
+        t.filename = Track._get_streaming_filename_for_track(
+            t.streaming_service, t.streaming_id
+        )
 
         # Core attributes describing the track itself.
         if attributes is not None:
@@ -97,34 +104,42 @@ class Track:
         t.id = t.get_hash_id()
 
         return t
-    
-    '''
+
+    """
         The hash ID of a track is based on a few select attributes that are meant to prove song equality. If two hashes of a song are equal, they should be considered equivalent tracks by ripple.
-    '''
+    """
+
     def get_hash_id(self):
         # TODO: base ID generation on attributes of the track that are inherent to audio and essential identifiers like the name.
         #  This way, in the future when users might have multiple different duplicates of a track on
         # different streaming platforms, but that essentially are the same song (same bpm, same key, same length, same audio data), we group them together.
-        hash_input = pickle.dumps(f"{self.title}{self.artist}{self.duration}{self.bpm}{self.key}{self.isrc}")
+        hash_input = pickle.dumps(
+            f"{self.title}{self.artist}{self.duration}{self.bpm}{self.key}{self.isrc}"
+        )
         hash = shake_128(hash_input, usedforsecurity=False)
         return hash.hexdigest(10)
-    
-    '''
+
+    """
     
     Binds a track to a mixing software. All that binding does in a concrete sense is create/provide the data necessary
     for a track to be recognized by a mixing platform like rekordbox.
     
-    '''
+    """
+
     def bind(self, rb_id):
         self.rb_id = rb_id
 
     def get_streaming_filename(self):
-        return Track._get_streaming_filename_for_track(self.streaming_service, self.streaming_id)
+        return Track._get_streaming_filename_for_track(
+            self.streaming_service, self.streaming_id
+        )
 
     def to_rb_track(self, **kwargs):
         if not self.rb_id:
-            raise DbBindingError("Track must be bound to the RB db with bind(ID) before converting to a rekordbox representation.")
-        
+            raise DbBindingError(
+                "Track must be bound to the RB db with bind(ID) before converting to a rekordbox representation."
+            )
+
         # IDs required for joining to records within the RB database.
         rb_track = RbTrack(**kwargs)
         # TBD whether these fields are truly redundant, or if they affect different parts of RB DB linkages.
@@ -136,7 +151,7 @@ class Track:
         rb_track.Analysed = 0
         rb_track.AnalysisUpdated = None
         rb_track.AnalysisDataPath = ""
-        rb_track.ExtInfo = 'null'
+        rb_track.ExtInfo = "null"
         rb_track.rb_data_status = 0
         rb_track.rb_local_data_status = 0
 
@@ -145,10 +160,16 @@ class Track:
             # Rekordbox internally sets the filename and folderpath the same for streaming tracks. Since I don't know if this is the case for other streaming services, I'm defensively just triggering this behavior on tidal streamed tracks.
             # TODO: Confirm if this is the case for other streaming services
             if self.streaming_service == StreamingService.TIDAL:
-                setattr(rb_track, RekordboxGateway.streaming_filename_col().key, streaming_filename)
-                setattr(rb_track, RekordboxGateway.streaming_foldername_col().key, streaming_filename)
+                setattr(
+                    rb_track,
+                    RekordboxGateway.streaming_filename_col().key,
+                    streaming_filename,
+                )
+                setattr(
+                    rb_track,
+                    RekordboxGateway.streaming_foldername_col().key,
+                    streaming_filename,
+                )
         if self.isrc:
             setattr(rb_track, RekordboxGateway.isrc_col().key, self.isrc)
         return rb_track
-
-

@@ -2,6 +2,7 @@ from pprint import pprint
 
 verbose = True
 
+
 def get_track_info(args):
     rb = args.rb
     td = args.td
@@ -18,6 +19,7 @@ def get_track_info(args):
             result = td.lookup_track(track_name, artist.Name)
             pprint(vars(result))
 
+
 def get_track_info(args):
     rb = args.rb
     td = args.td
@@ -32,8 +34,9 @@ def get_track_info(args):
             print("Has tidal result?:")
             artist = rb.get_artist_by_id(rb_track_result.ArtistID)
             result = td.lookup_track(track_name, artist.Name)
-            pprint(vars(result)) 
+            pprint(vars(result))
         return rb_track_result
+
 
 def get_agent_registry(_):
     cloud_agent_registry = rb.db.get_cloud_agent_registry().all()
