@@ -16,6 +16,12 @@ class DbBindingError(Exception):
 
 
 class Track:
+    """
+    Convenience Object for holding track attributes used by rekordbox and track sources that interoperate with it (e.g. Tidal, Soundcloud, etc.)
+
+    A track object can be referred to by multiple IDs if it has been sourced from different locations. At a minimum, a rekordbox (RB) ID must be assigned to the track in order to write it into the database.
+    """
+
     # unique ID for the track as maintained in the ripple database.
     id: str
     schema_version: str = "1.0.0"
@@ -60,8 +66,10 @@ class Track:
 
     @staticmethod
     def from_tidal_track(track_data, includes_data_dict):
-        # Convert from TrackResourceObject to simple custom object to facilitate adapting between tidal
-        # and rekordbox representations.
+        """
+        Convert from TIDAL's TrackResourceObject to simple custom object to facilitate adapting between tidal
+        and rekordbox representations.
+        """
         t = Track()
 
         attributes = track_data.attributes
@@ -105,36 +113,37 @@ class Track:
 
         return t
 
-    """
-        The hash ID of a track is based on a few select attributes that are meant to prove song equality. If two hashes of a song are equal, they should be considered equivalent tracks by ripple.
-    """
 
     def get_hash_id(self):
-        # TODO: base ID generation on attributes of the track that are inherent to audio and essential identifiers like the name.
-        #  This way, in the future when users might have multiple different duplicates of a track on
-        # different streaming platforms, but that essentially are the same song (same bpm, same key, same length, same audio data), we group them together.
+        """
+        The hash ID of a track is based on a few select attributes that are meant to prove song equality. If two hashes of a song are equal, they should be considered equivalent tracks by ripple.
+        """
         hash_input = pickle.dumps(
             f"{self.title}{self.artist}{self.duration}{self.bpm}{self.key}{self.isrc}"
         )
         hash = shake_128(hash_input, usedforsecurity=False)
         return hash.hexdigest(10)
 
-    """
-    
-    Binds a track to a mixing software. All that binding does in a concrete sense is create/provide the data necessary
-    for a track to be recognized by a mixing platform like rekordbox.
-    
-    """
-
     def bind(self, rb_id):
+        """
+        Binds a track to a mixing software. All that binding does in a concrete sense is create/provide the data necessary for a track to be recognized by a mixing platform like rekordbox.
+        """
         self.rb_id = rb_id
 
     def get_streaming_filename(self):
+        """
+        Generate a streaming filename for a rekordbox track.
+
+        The streaming filename holds the streaming ID for a track by rekordbox convention.
+        """
         return Track._get_streaming_filename_for_track(
             self.streaming_service, self.streaming_id
         )
 
     def to_rb_track(self, **kwargs):
+        """
+        Convert from convenience layer representation to a rekordbox compatible object mergeable into the RB Collection DB.
+        """
         if not self.rb_id:
             raise DbBindingError(
                 "Track must be bound to the RB db with bind(ID) before converting to a rekordbox representation."

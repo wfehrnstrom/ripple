@@ -4,7 +4,7 @@ import warnings
 
 from ripple.gateways import rekordbox_gateway, tidal_gateway
 from ripple.utils.tidal_utils import analyze_tidal_tracks, refresh_single_track
-from ripple.utils.rb_utils import get_track_info, get_agent_registry
+from ripple.utils.rb_utils import get_track_info
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
@@ -17,14 +17,11 @@ logging.basicConfig(
     encoding="utf-8",  # Added in Python 3.9+ to handle special characters properly
 )
 
-
 def analyze_tidal_tracks_entrypoint(args):
     return analyze_tidal_tracks(args.rb, args.td)
 
-
 def refresh_track_entrypoint(args):
     return refresh_single_track(args.track_name, args.artist_name, args.rb, args.td)
-
 
 def main():
     print("Initialized rekordbox and tidal interfaces.")
@@ -59,12 +56,7 @@ def main():
     get_track_info_parser = subparsers.add_parser(
         "get-track-info", help="Get Rekordbox db info for tracks"
     )
-    get_agent_registry_parser = subparsers.add_parser(
-        "get-agent-registry", help="Get Rekordbox agents in DB registry."
-    )
-
     get_track_info_parser.set_defaults(func=get_track_info, rb=rb, td=td)
-    get_agent_registry_parser.set_defaults(func=get_agent_registry, r=rb, td=td)
 
     get_track_info_parser.add_argument(
         "track_names",
