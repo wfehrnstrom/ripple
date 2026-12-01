@@ -4,6 +4,9 @@ from sqlalchemy import inspect
 
 from pyrekordbox.masterdb import models as rbmodels
 
+from ripple.models.track import Track
+from ripple.models.streaming_service import StreamingService
+
 
 class RekordboxGateway:
     """
@@ -20,15 +23,14 @@ class RekordboxGateway:
     def __del__(self):
         self.db.close()
 
-    # TODO: generalize this to any streaming service
-    def get_tidal_tracks(self):
+    def get_streaming_tracks(self, streaming_service: StreamingService):
         """Scan through the rekordbox DB collection for any tracks streamed from TIDAL. Return a dictionary keyed on the TIDAL ID of the rekordbox track. A key's mapped value is the track's representation in rekordbox."""
         query = self.db.query(rbmodels.DjmdContent)
         # If the track is a tidal track, it's FileNameL field will be prefixed with tidal:tracks:{ID} where {ID} is
         # some opaque string that we extract and use to hit the tidal API
         tidal_prefix_query_condition = (
             RekordboxGateway.streaming_filename_col().startswith(
-                self.streaming_prefixes["tidal"]
+                self.streaming_prefixes[streaming_service.value]
             )
         )
         results = query.filter(tidal_prefix_query_condition).all()
@@ -36,10 +38,9 @@ class RekordboxGateway:
         id_to_track = {}
 
         for result in results:
-            tidal_id = RekordboxGateway.strip_prefix_from_streaming_id(
-                getattr(result, RekordboxGateway.streaming_filename_col().key)
-            )
-            id_to_track[tidal_id] = result
+            track = Track.from_rb_track(self, result)
+            streaming_id = track.streaming_id
+            id_to_track[streaming_id] = track
 
         return id_to_track
 
@@ -55,9 +56,8 @@ class RekordboxGateway:
         """Get SQL Alchemy column for ISRC in rekordbox db"""
         return rbmodels.DjmdContent.ISRC
 
-    def strip_prefix_from_streaming_id(full_id):
-        """Rekordbox streaming IDs are formatted like "{STREAMING_SERVICE_KEY}:tracks:{STREAMING_CATALOG_ID}". Strip the {STREAMING_SERVICE_KEY}:tracks: portion."""
-        return full_id[full_id.rfind(":") + 1 :]
+    def key_col():
+        return rbmodels.DjmdContent.Key
 
     def get_track_by_name(self, name):
         """Search for a rekordbox track by name"""

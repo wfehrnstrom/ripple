@@ -7,13 +7,11 @@ from pyrekordbox.masterdb.models import DjmdContent as RbTrack
 
 from ripple.models.artist import Artist
 from ripple.models.streaming_service import StreamingService
-from ripple.gateways.rekordbox_gateway import RekordboxGateway
 
 
 class DbBindingError(Exception):
     def __init__(self, message):
         self.message = message
-
 
 class Track:
     """
@@ -113,7 +111,6 @@ class Track:
 
         return t
 
-
     def get_hash_id(self):
         """
         The hash ID of a track is based on a few select attributes that are meant to prove song equality. If two hashes of a song are equal, they should be considered equivalent tracks by ripple.
@@ -123,6 +120,11 @@ class Track:
         )
         hash = shake_128(hash_input, usedforsecurity=False)
         return hash.hexdigest(10)
+
+    def get_artist_name(self):
+        if self.artist:
+            return self.artist.name
+        return None
 
     def bind(self, rb_id):
         """
@@ -169,16 +171,39 @@ class Track:
             # Rekordbox internally sets the filename and folderpath the same for streaming tracks. Since I don't know if this is the case for other streaming services, I'm defensively just triggering this behavior on tidal streamed tracks.
             # TODO: Confirm if this is the case for other streaming services
             if self.streaming_service == StreamingService.TIDAL:
-                setattr(
-                    rb_track,
-                    RekordboxGateway.streaming_filename_col().key,
-                    streaming_filename,
-                )
-                setattr(
-                    rb_track,
-                    RekordboxGateway.streaming_foldername_col().key,
-                    streaming_filename,
-                )
+                rb_track.FileNameL = streaming_filename
+                rb_track.FolderPath = streaming_filename
         if self.isrc:
-            setattr(rb_track, RekordboxGateway.isrc_col().key, self.isrc)
+            rb_track.ISRC = self.isrc
         return rb_track
+
+    @staticmethod
+    def from_rb_track(rb, rb_track):
+        track = Track()
+        track.rb_id = rb_track.ID
+        track.title = rb_track.Title
+        track.duration = rb_track.Length
+        track.rb_artist_id = rb_track.ArtistID
+        track.rb_album_id = rb_track.AlbumID
+
+        artist = rb.get_artist_by_id(rb_track.ArtistID)
+        if artist:
+            track.artist = Artist(artist.Name)
+
+        full_streaming_id = rb_track.FileNameL
+
+        track.streaming_service = StreamingService(Track.get_streaming_service_from_streaming_id(full_streaming_id))
+        track.streaming_id = Track.strip_prefix_from_streaming_id(full_streaming_id)
+        track.isrc = str(rb_track.ISRC)
+        track.key = str(rb_track.Key)
+        return track
+
+    @staticmethod
+    def strip_prefix_from_streaming_id(full_id):
+        """Rekordbox streaming IDs are formatted like "{STREAMING_SERVICE_KEY}:tracks:{STREAMING_CATALOG_ID}". Strip the {STREAMING_SERVICE_KEY}:tracks: portion."""
+        return full_id[full_id.rfind(":") + 1 :]
+
+    @staticmethod
+    def get_streaming_service_from_streaming_id(full_id):
+        """Rekordbox streaming IDs are formatted like "{STREAMING_SERVICE_KEY}:tracks:{STREAMING_CATALOG_ID}". Strip the :tracks:{STREAMING_CATALOG_ID}"""
+        return full_id[: full_id.find(":")]
