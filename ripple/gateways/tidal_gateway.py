@@ -21,6 +21,7 @@ from tidal.models.tracks_resource_object import TracksResourceObject
 
 from ripple.gateways.gateway_utils import GatewayUtils
 from ripple.models.track import Track
+from ripple.models.match import TrackMatch, MatchType
 
 log = logging.getLogger(__name__)
 
@@ -210,25 +211,36 @@ class TidalGateway:
             if type(include_block.actual_instance) is TracksResourceObject
         ]
 
-    def lookup_track(self, track_name, artist_name, backoff=True, verbose=False):
+    def _lookup_track(self, track_name, artist_name, backoff=True, verbose=False):
         """Lookup a single TIDAL Track using its name and the name of the main artist credited for the track."""
+        orig_track = Track(track_name, artist_name)
+        return self.lookup_track(orig_track, backoff=backoff, verbose=verbose)
+
+    def lookup_track(self, orig_track, backoff=True, verbose=False):
+        """Lookup a single TIDAL Track using its name and the name of the main artist credited for the track."""
+        if not orig_track.title or not orig_track.artist or not orig_track.artist.name:
+            log.error(f"Track Lookup requires track name and artist name at minimum. Track name was {orig_track.title}, Track artist was {orig_track.artist.name if orig_track.artist else ""}")
+            return None
+
         track_results_by_name = (
             self.backoff_request(
-                self._search_for_tracks_by_name, track_name, artist_name
+                self._search_for_tracks_by_name, orig_track.title, orig_track.artist.name
             )
             if backoff
-            else self._search_for_tracks_by_name(track_name, artist_name)
+            else self._search_for_tracks_by_name(orig_track.title, orig_track.artist.name)
         )
         track_ids = [track.id for track in track_results_by_name]
         track_results_by_id = self.lookup_ids(track_ids, backoff=backoff)
-        track_result = None
+
+        best_track_match = TrackMatch.no_match()
         for track in track_results_by_id:
-            # TODO: Replace Exact Match with something more flexible
-            if track_name == track.title and artist_name == track.artist.name:
-                track_result = track
-        if verbose and track_result:
-            track_info_headline = f'------EXTENDED TIDAL INFORMATION: REPLACEMENT TRACK FOR "{track_name}" BY "{artist_name}"------------'
+            track_match = orig_track.matches(track)
+            if track_match.better_than(best_track_match):
+                best_track_match = track_match
+        if verbose and best_track_match.found():
+            track_info_headline = f'------EXTENDED TIDAL INFORMATION: REPLACEMENT TRACK FOR "{orig_track.title}" BY "{orig_track.artist.name}"------------'
             print(track_info_headline)
-            pprint(vars(track_result))
-            print("".join(["-" for _ in range(len(track_name))]))
-        return track_result
+            pprint(vars(best_track_match.matching[1]))
+            print("".join(["-" for _ in range(len(track_info_headline))]))
+        return best_track_match
+

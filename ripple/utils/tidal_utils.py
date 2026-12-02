@@ -73,6 +73,13 @@ def check_tidal_catalogue_for_freshness(td, paginated_track_tidal_ids):
 
     return id_to_result
 
+def replace_track(rb, stale_track, new_track):
+    new_track.bind(stale_track.rb_id)
+    print(
+        f"Writing replacement track {new_track.title} with streaming ID {new_track.streaming_id} and RB ID {new_track.rb_id} to rekordbox database..."
+    )
+    rb.write_track(new_track.to_rb_track())
+
 def prompt_replace_one_track(rb, stale_track, new_track, allow_abort):
     """Prompt human input on whether to replace track or not. Return whether to continue with replacement operations"""
     if allow_abort:
@@ -85,11 +92,7 @@ def prompt_replace_one_track(rb, stale_track, new_track, allow_abort):
     )
 
     if conf.lower() == "y":
-        new_track.bind(stale_track.rb_id)
-        print(
-            f"Writing replacement track {new_track.title} with streaming ID {new_track.streaming_id} and RB ID {new_track.rb_id} to rekordbox database..."
-        )
-        rb.write_track(new_track.to_rb_track())
+        replace_track(rb, stale_track, new_track)
         return True
     elif allow_abort and conf.lower() == "stop":
         print("User requested stop to replacement. Aborting.")
@@ -131,8 +134,8 @@ def analyze_tidal_tracks(rb, td, streaming_service=StreamingService.TIDAL):
             continue
 
         # TODO: Implement some fuzzy match algorithm to ensure that the replacement track isn't actually just some random track. Right now it only matches a replacement track on an exact match, which is too strict.
-        replacement_track = td.lookup_track(track_name, artist_name, verbose=verbose)
-        if not replacement_track:
+        replacement_track_match = td.lookup_track(stale_track, verbose=verbose)
+        if not replacement_track_match.found():
             if verbose:
                 print(
                     f"Couldn't find a replacement track on TIDAL for {track_name} by {artist_name}"
@@ -141,25 +144,25 @@ def analyze_tidal_tracks(rb, td, streaming_service=StreamingService.TIDAL):
 
         found_replacement_count += 1
 
+        # Change the tidal_id_to_track mapping to a tuple to signal we've found a replacement track
+        streaming_id_to_track[stale_streaming_id] = (stale_track, replacement_track)
+        replacement_track = replacement_track_match.matching[1]
         if verbose:
             print(
                 f"Old Track {(stale_streaming_id, track_name, artist_name)} -> {(str(replacement_track.streaming_id), replacement_track.title, replacement_track.artist.name)}"
             )
-
-        # Change the tidal_id_to_track mapping to a tuple to signal we've found a replacement track
-        streaming_id_to_track[stale_streaming_id] = (stale_track, replacement_track)
-
-        if verbose:
             print(
                 "--------------COMPARISON BETWEEN OLD AND NEW REKORDBOX TRACK---------------------"
             )
             pprint_obj(stale_track, "STALE TRACK")
             pprint_obj(replacement_track, "NEW TRACK")
 
-        if replacement_track is not None:
+        if replacement_track_match.is_fuzzy():
             proceed = prompt_replace_one_track_of_many(rb, stale_track, replacement_track)
             if not proceed:
                 break
+        else:
+            replace_track(rb, stale_track, replacement_track)
 
     print(
         f"Found replacements for {found_replacement_count}/{len(stale_streaming_ids)} stale tidal tracks."
@@ -181,21 +184,21 @@ def _get_stale_streaming_ids(rb, td, streaming_id_to_track):
 
 def refresh_single_track(track_name, artist_name, rb, td):
     """Lookup a single track in Rekordbox and refresh its information from the tidal catalogue."""
-    replacement_track = td.lookup_track(track_name, artist_name, verbose=verbose)
     stale_track = rb.get_track_by_name(track_name)
-
     if not stale_track:
         print(
-            f'This tool is only for refreshing tracks that already exist in your rekordbox database - Couldn\'t find track named "{track_name}" by "{artist_name}"'
+            f'This tool is only for refreshing a single track that already exists in your rekordbox database - Either couldn\'t find track named "{track_name}" by "{artist_name}", or multiple copies of it exist.'
         )
         return
 
-    if verbose:
-        print(
-            "--------------COMPARISON BETWEEN OLD AND NEW REKORDBOX TRACK---------------------"
-        )
-        pprint_obj(stale_track, "STALE TRACK")
-        pprint_obj(replacement_track, "NEW TRACK")
+    replacement_track_match = td._lookup_track(track_name, artist_name, verbose=verbose)
 
-    if replacement_track is not None:
+    if replacement_track_match.found():
+        replacement_track = replacement_track_match.matching[1]
+        if verbose:
+            print(
+                "--------------COMPARISON BETWEEN OLD AND NEW REKORDBOX TRACK---------------------"
+            )
+            pprint_obj(stale_track, "STALE TRACK")
+            pprint_obj(replacement_track, "NEW TRACK")
         prompt_replace_one_track(rb, stale_track, replacement_track, False)

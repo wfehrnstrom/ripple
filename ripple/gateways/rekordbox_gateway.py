@@ -66,7 +66,8 @@ class RekordboxGateway:
         """Search for a rekordbox track by name"""
         query = self.db.query(rbmodels.DjmdContent)
         try:
-            return Track.from_rb_track(self, query.filter(rbmodels.DjmdContent.Title == name).one())
+            res = query.filter(rbmodels.DjmdContent.Title == name).one()
+            return Track.from_rb_track(self, res)
         except MultipleResultsFound:
             log.error(f"Found multiple results for a name search '{name}' which should return a unique result. Returning None.")
             return None

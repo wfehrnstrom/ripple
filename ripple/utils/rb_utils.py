@@ -22,4 +22,7 @@ def get_track_info(args):
         if verbose:
             print("Has tidal result?:")
             result = td.lookup_track(track_name, track.artist.name)
-            pprint(vars(result))
+            if result.found():
+                pprint(vars(result.matching[1]))
+            else:
+                print("No Tidal result found.")

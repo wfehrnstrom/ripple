@@ -2,10 +2,12 @@ import pickle
 
 from datetime import time
 from hashlib import shake_128
+from Levenshtein import ratio
 from typing import Optional
 from pyrekordbox.masterdb.models import DjmdContent as RbTrack
 
 from ripple.models.artist import Artist
+from ripple.models.match import TrackMatch
 from ripple.models.streaming_service import StreamingService
 from ripple.models.dj_service import DjService
 
@@ -51,12 +53,21 @@ class Track:
     key: Optional[str]
     isrc: Optional[str]
     collection_track_refs: dict
+    match_strategies: list  = ['matches_name_and_artist', 'matches_fuzzy'] # List of matching str function names to call, ordered by match precedence
 
     # Constants
     TIDAL_INCLUDE_ARTISTS = "artists"
     TIDAL_INCLUDE_TRACKS = "tracks"
 
     INCLUDE_KEYS = {TIDAL_INCLUDE_ARTISTS, TIDAL_INCLUDE_TRACKS}
+    FUZZY_SIMILARITY_SCORE_CUTOFF = 0.8
+
+    def __init__(self, name="", artist_name=""):
+        if artist_name:
+            self.artist = Artist(artist_name)
+        else:
+            self.artist = None
+        self.title = name
 
     @staticmethod
     def _get_streaming_filename_for_track(streaming_service, streaming_id):
@@ -179,6 +190,34 @@ class Track:
             rb_track.ISRC = self.isrc
         return rb_track
 
+    def matches(self, track):
+        for match_strategy in self.match_strategies:
+            match_fn = getattr(self, match_strategy)
+            match = match_fn(track)
+            if match.found():
+                return match
+        return TrackMatch.no_match()
+
+    def matches_fuzzy(self, track):
+        track_name_similarity = ratio(self.title, track.title, score_cutoff=Track.FUZZY_SIMILARITY_SCORE_CUTOFF)
+        artist_name_similarity = ratio(self.artist.name, track.artist.name, score_cutoff=Track.FUZZY_SIMILARITY_SCORE_CUTOFF)
+        if track_name_similarity > self.FUZZY_SIMILARITY_SCORE_CUTOFF and artist_name_similarity > self.FUZZY_SIMILARITY_SCORE_CUTOFF:
+            return TrackMatch.fuzzy_match_artist_and_title(self, track, (track_name_similarity + artist_name_similarity)/2.0)
+        return TrackMatch.no_match()
+
+    def _matches_name_and_artist(self, track_name, artist_name):
+        if not self.artist:
+            return False
+        if self.title == track_name and self.artist.name == artist_name:
+            return True
+
+    def matches_name_and_artist(self, track):
+        if not track.title or not track.artist or not track.artist.name:
+            return TrackMatch.no_match()
+        if self._matches_name_and_artist(track.title, track.artist.name):
+            return TrackMatch.exact_match_artist_and_title(self, track)
+        return TrackMatch.no_match()
+
     @staticmethod
     def from_rb_track(rb, rb_track):
         track = Track()
@@ -199,6 +238,7 @@ class Track:
         track.streaming_id = Track.strip_prefix_from_streaming_id(full_streaming_id)
         track.isrc = str(rb_track.ISRC)
         track.key = str(rb_track.Key)
+        
         return track
 
     @staticmethod
