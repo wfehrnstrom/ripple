@@ -73,23 +73,33 @@ def check_tidal_catalogue_for_freshness(td, paginated_track_tidal_ids):
 
     return id_to_result
 
-def prompt_replace_track(rb, stale_track, new_track):
+def prompt_replace_one_track(rb, stale_track, new_track, allow_abort):
     """Prompt human input on whether to replace track or not. Return whether to continue with replacement operations"""
+    if allow_abort:
+        options_str = "(y/n/stop)"
+    else:
+        options_str = "(y/n)"
+
     conf = input(
-        f"Confirm track replacement:\r\nOld Track {(stale_track.streaming_id, stale_track.title, stale_track.artist.name)} -> New Track {(new_track.streaming_id, new_track.title, new_track.artist.name)} to rekordbox database? (y/n/stop): "
+        f"Confirm track replacement:\r\nOld Track {(stale_track.streaming_id, stale_track.title, stale_track.artist.name)} -> New Track {(new_track.streaming_id, new_track.title, new_track.artist.name)} to rekordbox database? {options_str}: "
     )
+
     if conf.lower() == "y":
+        new_track.bind(stale_track.rb_id)
         print(
             f"Writing replacement track {new_track.title} with streaming ID {new_track.streaming_id} and RB ID {new_track.rb_id} to rekordbox database..."
         )
         rb.write_track(new_track.to_rb_track())
         return True
-    elif conf.lower() == "stop":
+    elif allow_abort and conf.lower() == "stop":
         print("User requested stop to replacement. Aborting.")
         return False
     else:
         print("Skipping writing a replacement track for {track_name}.")
         return True
+
+def prompt_replace_one_track_of_many(rb, stale_track, new_track):
+    return prompt_replace_one_track(rb, stale_track, new_track, True)
 
 
 def analyze_tidal_tracks(rb, td, streaming_service=StreamingService.TIDAL):
@@ -136,8 +146,6 @@ def analyze_tidal_tracks(rb, td, streaming_service=StreamingService.TIDAL):
                 f"Old Track {(stale_streaming_id, track_name, artist_name)} -> {(str(replacement_track.streaming_id), replacement_track.title, replacement_track.artist.name)}"
             )
 
-        replacement_track.bind(stale_track.rb_id)
-
         # Change the tidal_id_to_track mapping to a tuple to signal we've found a replacement track
         streaming_id_to_track[stale_streaming_id] = (stale_track, replacement_track)
 
@@ -149,7 +157,7 @@ def analyze_tidal_tracks(rb, td, streaming_service=StreamingService.TIDAL):
             pprint_obj(replacement_track, "NEW TRACK")
 
         if replacement_track is not None:
-            proceed = prompt_replace_track(rb, stale_track, replacement_track)
+            proceed = prompt_replace_one_track_of_many(rb, stale_track, replacement_track)
             if not proceed:
                 break
 
@@ -173,38 +181,21 @@ def _get_stale_streaming_ids(rb, td, streaming_id_to_track):
 
 def refresh_single_track(track_name, artist_name, rb, td):
     """Lookup a single track in Rekordbox and refresh its information from the tidal catalogue."""
-    print(
-        f'Refreshing/Clearing analysis fields for track "{track_name}" by "{artist_name}"'
-    )
     replacement_track = td.lookup_track(track_name, artist_name, verbose=verbose)
-    rb_track = rb.get_track_by_name(track_name)
-    old_artist_name = rb.get_artist_by_id(rb_track.ArtistID).Name
+    stale_track = rb.get_track_by_name(track_name)
 
-    if not rb_track:
+    if not stale_track:
         print(
             f'This tool is only for refreshing tracks that already exist in your rekordbox database - Couldn\'t find track named "{track_name}" by "{artist_name}"'
         )
         return
 
-    intermediate_replacement_track_repr = Track.from_tidal_track(replacement_track)
-    intermediate_replacement_track_repr.bind(rb_track.ID)
-    rekordbox_track_repr = intermediate_replacement_track_repr.to_rb_track()
-
     if verbose:
         print(
             "--------------COMPARISON BETWEEN OLD AND NEW REKORDBOX TRACK---------------------"
         )
-        pprint_obj(rb_track, "STALE TRACK")
-        pprint_obj(rekordbox_track_repr, "NEW TRACK")
+        pprint_obj(stale_track, "STALE TRACK")
+        pprint_obj(replacement_track, "NEW TRACK")
 
-    if rekordbox_track_repr is not None:
-        conf = input(
-            f"Confirm track refresh for {(rb_track.ID, rb_track.Title, old_artist_name)} -> New Track {(str(rekordbox_track_repr.ID), intermediate_replacement_track_repr.title, intermediate_replacement_track_repr.artist.name)} to rekordbox database? (y/n): "
-        )
-        if conf.lower() == "y":
-            print(
-                f"Writing replacement track {replacement_track} with tidal ID {str(intermediate_replacement_track_repr.streaming_id)} and RB ID {rekordbox_track_repr.ID} to rekordbox database...\n"
-            )
-            rb.write_track(rekordbox_track_repr)
-        else:
-            print(f"Skipping writing a replacement track for {track_name}.\n")
+    if replacement_track is not None:
+        prompt_replace_one_track(rb, stale_track, replacement_track, False)

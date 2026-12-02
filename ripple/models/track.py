@@ -7,6 +7,7 @@ from pyrekordbox.masterdb.models import DjmdContent as RbTrack
 
 from ripple.models.artist import Artist
 from ripple.models.streaming_service import StreamingService
+from ripple.models.dj_service import DjService
 
 
 class DbBindingError(Exception):
@@ -49,6 +50,7 @@ class Track:
     bpm: int
     key: Optional[str]
     isrc: Optional[str]
+    collection_track_refs: dict
 
     # Constants
     TIDAL_INCLUDE_ARTISTS = "artists"
@@ -180,6 +182,7 @@ class Track:
     @staticmethod
     def from_rb_track(rb, rb_track):
         track = Track()
+        track.collection_track_refs = {DjService.REKORDBOX: rb_track}
         track.rb_id = rb_track.ID
         track.title = rb_track.Title
         track.duration = rb_track.Length

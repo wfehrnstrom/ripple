@@ -1,12 +1,15 @@
+import logging
 import pyrekordbox as prbox
 
 from sqlalchemy import inspect
+from sqlalchemy.exc import MultipleResultsFound
 
 from pyrekordbox.masterdb import models as rbmodels
 
 from ripple.models.track import Track
 from ripple.models.streaming_service import StreamingService
 
+log = logging.getLogger(__name__)
 
 class RekordboxGateway:
     """
@@ -62,14 +65,16 @@ class RekordboxGateway:
     def get_track_by_name(self, name):
         """Search for a rekordbox track by name"""
         query = self.db.query(rbmodels.DjmdContent)
-        return query.filter(rbmodels.DjmdContent.Title == name).one()
+        try:
+            return Track.from_rb_track(self, query.filter(rbmodels.DjmdContent.Title == name).one())
+        except MultipleResultsFound:
+            log.error(f"Found multiple results for a name search '{name}' which should return a unique result. Returning None.")
+            return None
 
     def get_streaming_id_of_track(self, title):
         """Query the rekordbox subtable "Content" for a tidal track. Return just its ID if found."""
         track = self.get_track_by_name(title)
-        return RekordboxGateway.strip_prefix_from_streaming_id(
-            getattr(track, RekordboxGateway.streaming_filename_col().key)
-        )
+        return track.streaming_id
 
     def get_artist_by_id(self, id):
         """Query the rekordbox subtable "DjmdArtist" by a rekordbox artist ID."""

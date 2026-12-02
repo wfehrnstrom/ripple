@@ -130,7 +130,7 @@ class TidalGateway:
         ids,
         include=list(Track.INCLUDE_KEYS - {Track.TIDAL_INCLUDE_TRACKS}),
         backoff=True,
-    ):
+    ) -> list[Track]:
         """
         Take a list of TIDAL IDs and return Ripple model tracks for all the IDs found in the remote database.
 
