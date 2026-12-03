@@ -6,7 +6,6 @@ from ripple.models.streaming_service import StreamingService
 
 MAX_TIDAL_API_RESULT_AMT = 20
 PPRINT_CHAR_LIM = 120
-verbose = False
 
 
 def pprint_msg(msg, header_msg=None):
@@ -53,7 +52,7 @@ def add_all_optional_results_from(fn, *args):
     return result
 
 
-def check_tidal_catalogue_for_freshness(td, paginated_track_tidal_ids):
+def check_tidal_catalogue_for_freshness(td, paginated_track_tidal_ids, verbose):
     """For a set of paginated tidal IDs, lookup those IDs in the remote TIDAL catalog. Return a dictionary keyed on every streaming ID that was found mapped to the track's full metadata."""
     id_to_result = {}
 
@@ -73,14 +72,15 @@ def check_tidal_catalogue_for_freshness(td, paginated_track_tidal_ids):
 
     return id_to_result
 
-def replace_track(rb, stale_track, new_track):
+def replace_track(rb, stale_track, new_track, dry_run=False):
     new_track.bind(stale_track.rb_id)
     print(
         f"Writing replacement track {new_track.title} with streaming ID {new_track.streaming_id} and RB ID {new_track.rb_id} to rekordbox database..."
     )
-    rb.write_track(new_track.to_rb_track())
+    if not dry_run:
+        rb.edit_track(new_track.to_rb_track())
 
-def prompt_replace_one_track(rb, stale_track, new_track, allow_abort):
+def prompt_replace_one_track(rb, stale_track, new_track, allow_abort, dry_run):
     """Prompt human input on whether to replace track or not. Return whether to continue with replacement operations"""
     if allow_abort:
         options_str = "(y/n/stop)"
@@ -92,7 +92,7 @@ def prompt_replace_one_track(rb, stale_track, new_track, allow_abort):
     )
 
     if conf.lower() == "y":
-        replace_track(rb, stale_track, new_track)
+        replace_track(rb, stale_track, new_track, dry_run)
         return True
     elif allow_abort and conf.lower() == "stop":
         print("User requested stop to replacement. Aborting.")
@@ -105,14 +105,15 @@ def prompt_replace_one_track_of_many(rb, stale_track, new_track):
     return prompt_replace_one_track(rb, stale_track, new_track, True)
 
 
-def analyze_tidal_tracks(rb, td, streaming_service=StreamingService.TIDAL):
+def analyze_tidal_tracks(rb, td, verbose, dry_run):
     """Scan the user's full Rekordbox DB for tidal tracks that are stale. For all stale tracks, refresh them by fetching newer information from the TIDAL catalogue."""
+    streaming_service = StreamingService.TIDAL
     if verbose:
         print("Beginning Stale tidal track cleanup...")
 
     # Get all tidal track ids, paginated to the maximum amount of filter IDs the TIDAL API will accept
     streaming_id_to_track = rb.get_streaming_tracks(streaming_service)
-    stale_streaming_ids = _get_stale_streaming_ids(rb, td, streaming_id_to_track)
+    stale_streaming_ids = _get_stale_streaming_ids(rb, td, streaming_id_to_track, verbose)
     print(
         f"Found {len(stale_streaming_ids)} stale IDs out of {len(streaming_id_to_track)} total IDs"
     )
@@ -158,31 +159,31 @@ def analyze_tidal_tracks(rb, td, streaming_service=StreamingService.TIDAL):
             pprint_obj(replacement_track, "NEW TRACK")
 
         if replacement_track_match.is_fuzzy():
-            proceed = prompt_replace_one_track_of_many(rb, stale_track, replacement_track)
+            proceed = prompt_replace_one_track_of_many(rb, stale_track, replacement_track, dry_run)
             if not proceed:
                 break
         else:
-            replace_track(rb, stale_track, replacement_track)
+            replace_track(rb, stale_track, replacement_track, dry_run)
 
     print(
         f"Found replacements for {found_replacement_count}/{len(stale_streaming_ids)} stale tidal tracks."
     )
 
-def _get_stale_streaming_ids(rb, td, streaming_id_to_track):
+def _get_stale_streaming_ids(rb, td, streaming_id_to_track, verbose):
     """ For all passed streaming services, find tracks in rekordbox collection that are stale. Return the set of streaming ids that are stale for each."""
     streaming_id_to_track = rb.get_streaming_tracks(StreamingService.TIDAL)
     paginated_track_tidal_ids = paginate_list(list(streaming_id_to_track.keys()))
     original_tidal_ids = set(streaming_id_to_track.keys())
 
     tidal_id_to_catalogue_result = check_tidal_catalogue_for_freshness(
-        td, paginated_track_tidal_ids
+        td, paginated_track_tidal_ids, verbose
     )
 
     # The stale IDs are the ones that were requested but we didn't get a response back for.
     return (original_tidal_ids - set(tidal_id_to_catalogue_result.keys()))
 
 
-def refresh_single_track(track_name, artist_name, rb, td):
+def refresh_single_track(track_name, artist_name, rb, td, verbose, dry_run):
     """Lookup a single track in Rekordbox and refresh its information from the tidal catalogue."""
     stale_track = rb.get_track_by_name(track_name)
     if not stale_track:
@@ -201,4 +202,4 @@ def refresh_single_track(track_name, artist_name, rb, td):
             )
             pprint_obj(stale_track, "STALE TRACK")
             pprint_obj(replacement_track, "NEW TRACK")
-        prompt_replace_one_track(rb, stale_track, replacement_track, False)
+        prompt_replace_one_track(rb, stale_track, replacement_track, dry_run)

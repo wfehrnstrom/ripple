@@ -81,7 +81,7 @@ class RekordboxGateway:
         """Query the rekordbox subtable "DjmdArtist" by a rekordbox artist ID."""
         return self.db.get_artist(ID=id)
 
-    def write_track(self, track: rbmodels.DjmdContent):
+    def edit_track(self, track: rbmodels.DjmdContent):
         """
         Write a rekordbox track object to the rekordbox collection DB.
 
@@ -96,3 +96,7 @@ class RekordboxGateway:
                 print(
                     "Track changes are already persisted in the database. Skipping write operation."
                 )
+
+    def create_track(self, track: rbmodels.DjmdContent):
+        """Create a new track entry"""
+        pass

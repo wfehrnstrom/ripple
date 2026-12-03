@@ -18,10 +18,10 @@ logging.basicConfig(
 )
 
 def analyze_tidal_tracks_entrypoint(args):
-    return analyze_tidal_tracks(args.rb, args.td)
+    return analyze_tidal_tracks(args.rb, args.td, args.verbose, args.dry_run)
 
 def refresh_track_entrypoint(args):
-    return refresh_single_track(args.track_name, args.artist_name, args.rb, args.td)
+    return refresh_single_track(args.track_name, args.artist_name, args.verbose, args.rb, args.td, args.verbose, args.dry_run)
 
 def main():
     print("Initialized rekordbox and tidal interfaces.")
@@ -36,6 +36,10 @@ def main():
         "analyze-tidal-tracks",
         help="Analyzes all tidal tracks in your rekordbox collection.",
     )
+    tidal_analysis_parser.add_argument('-v', '--verbose',
+                    action='store_true', help="Add diagnostic information to console output.", default=False)
+    tidal_analysis_parser.add_argument('--dry-run',
+                    action='store_true', help="Perform all operations as normal, but do not persist them", default=False)
     tidal_analysis_parser.set_defaults(
         func=analyze_tidal_tracks_entrypoint, rb=rb, td=td
     )
@@ -49,7 +53,18 @@ def main():
     )
     refresh_track_parser.add_argument(
         "artist_name",
-        help="The name of the lead artist for the track you're refreshing",
+        help="The name of the lead artist for the track you're refreshing"
+    )
+    refresh_track_parser.add_argument(
+        "--dry-run",
+        help="Perform all operations as normal, but do not persist them",
+        action="store_true"
+    )
+    refresh_track_parser.add_argument(
+        "--verbose",
+        help="Add diagnostic information to console output.",
+        action="store_true",
+        default=False
     )
     refresh_track_parser.set_defaults(func=refresh_track_entrypoint, rb=rb, td=td)
 
