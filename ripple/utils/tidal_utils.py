@@ -72,15 +72,17 @@ def check_tidal_catalogue_for_freshness(td, paginated_track_tidal_ids, verbose):
 
     return id_to_result
 
-def replace_track(rb, stale_track, new_track, dry_run=False):
+def replace_track(rb, stale_track, new_track, dry_run=False, verbose=False):
     new_track.bind(stale_track.rb_id)
     print(
         f"Writing replacement track {new_track.title} with streaming ID {new_track.streaming_id} and RB ID {new_track.rb_id} to rekordbox database..."
     )
     if not dry_run:
         rb.edit_track(new_track.to_rb_track())
+    elif verbose:
+        print("Dry run: skipped actual write.")
 
-def prompt_replace_one_track(rb, stale_track, new_track, allow_abort, dry_run):
+def prompt_replace_one_track(rb, stale_track, new_track, allow_abort, dry_run, verbose):
     """Prompt human input on whether to replace track or not. Return whether to continue with replacement operations"""
     if allow_abort:
         options_str = "(y/n/stop)"
@@ -92,7 +94,7 @@ def prompt_replace_one_track(rb, stale_track, new_track, allow_abort, dry_run):
     )
 
     if conf.lower() == "y":
-        replace_track(rb, stale_track, new_track, dry_run)
+        replace_track(rb, stale_track, new_track, dry_run, verbose)
         return True
     elif allow_abort and conf.lower() == "stop":
         print("User requested stop to replacement. Aborting.")
@@ -101,8 +103,8 @@ def prompt_replace_one_track(rb, stale_track, new_track, allow_abort, dry_run):
         print("Skipping writing a replacement track for {track_name}.")
         return True
 
-def prompt_replace_one_track_of_many(rb, stale_track, new_track):
-    return prompt_replace_one_track(rb, stale_track, new_track, True)
+def prompt_replace_one_track_of_many(rb, stale_track, new_track, dry_run, verbose):
+    return prompt_replace_one_track(rb, stale_track, new_track, True, dry_run, verbose)
 
 
 def analyze_tidal_tracks(rb, td, verbose, dry_run):
@@ -146,8 +148,8 @@ def analyze_tidal_tracks(rb, td, verbose, dry_run):
         found_replacement_count += 1
 
         # Change the tidal_id_to_track mapping to a tuple to signal we've found a replacement track
-        streaming_id_to_track[stale_streaming_id] = (stale_track, replacement_track)
         replacement_track = replacement_track_match.matching[1]
+        streaming_id_to_track[stale_streaming_id] = (stale_track, replacement_track)
         if verbose:
             print(
                 f"Old Track {(stale_streaming_id, track_name, artist_name)} -> {(str(replacement_track.streaming_id), replacement_track.title, replacement_track.artist.name)}"
@@ -159,11 +161,11 @@ def analyze_tidal_tracks(rb, td, verbose, dry_run):
             pprint_obj(replacement_track, "NEW TRACK")
 
         if replacement_track_match.is_fuzzy():
-            proceed = prompt_replace_one_track_of_many(rb, stale_track, replacement_track, dry_run)
+            proceed = prompt_replace_one_track_of_many(rb, stale_track, replacement_track, dry_run, verbose)
             if not proceed:
                 break
         else:
-            replace_track(rb, stale_track, replacement_track, dry_run)
+            replace_track(rb, stale_track, replacement_track, dry_run, verbose)
 
     print(
         f"Found replacements for {found_replacement_count}/{len(stale_streaming_ids)} stale tidal tracks."
@@ -202,4 +204,4 @@ def refresh_single_track(track_name, artist_name, rb, td, verbose, dry_run):
             )
             pprint_obj(stale_track, "STALE TRACK")
             pprint_obj(replacement_track, "NEW TRACK")
-        prompt_replace_one_track(rb, stale_track, replacement_track, dry_run)
+        prompt_replace_one_track(rb, stale_track, replacement_track, dry_run, verbose)

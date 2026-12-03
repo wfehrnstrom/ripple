@@ -20,8 +20,10 @@ class TrackMatch:
         return self.match_type == MatchType.FUZZY_ARTIST_AND_TITLE
 
     def better_than(self, m2):
-        if not (self.found() and m2.found() and self.matching is not None and m2.matching is not None):
+        if not (self.found() and self.matching is not None):
             return False
+        if not m2.found() or m2.matching is None:
+            return True
         cross_match_first_track = self.matching[0].matches(m2.matching[0])
         cross_match_second_track = self.matching[1].matches(m2.matching[1])
         if not cross_match_first_track.found() or not cross_match_second_track.found():
