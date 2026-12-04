@@ -19,8 +19,11 @@ class RekordboxGateway:
     the rekordbox id of the associated object is meant.
     """
 
-    def __init__(self):
-        self.db = prbox.MasterDatabase()
+    def __init__(self, db_file_path=None):
+        if db_file_path:
+            self.db = prbox.MasterDatabase(path=db_file_path)
+        else:
+            self.db = prbox.MasterDatabase()
         self.streaming_prefixes = {"tidal": "tidal:"}
 
     def __del__(self):

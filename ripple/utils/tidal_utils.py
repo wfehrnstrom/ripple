@@ -204,4 +204,4 @@ def refresh_single_track(track_name, artist_name, rb, td, verbose, dry_run):
             )
             pprint_obj(stale_track, "STALE TRACK")
             pprint_obj(replacement_track, "NEW TRACK")
-        prompt_replace_one_track(rb, stale_track, replacement_track, dry_run, verbose)
+        prompt_replace_one_track(rb, stale_track, replacement_track, False, dry_run, verbose)

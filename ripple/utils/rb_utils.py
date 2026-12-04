@@ -4,12 +4,8 @@ from ripple.models.dj_service import DjService
 
 verbose = True
 
-def get_track_info(args):
+def get_track_info(track_names, rb, td):
     """Get raw data for a rekordbox track within the rekordbox collection."""
-    rb = args.rb
-    td = args.td
-    track_names = args.track_names
-
     for track_name in track_names:
         if verbose:
             print(f"Searching for '{track_name}'...")
