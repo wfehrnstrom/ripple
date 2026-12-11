@@ -37,4 +37,5 @@ numpy == 2.5.4
 scipy == 1.18.1
 matplotlib==3.11.2
 mysql-connector-python==26.10.0
+tidal @ git+https://github.com/wfehrnstrom/python-tidal-openapi.git@e906d3b155e197324f5854d05e3ab495376a18c9
 psycopg2-binary==2.9.13 --only-binary :all:
