@@ -1,5 +1,7 @@
 # Ripple
 
+[![Tests](https://github.com/wfehrnstrom/ripple/actions/workflows/tests.yml/badge.svg)](https://github.com/wfehrnstrom/ripple/actions/workflows/tests.yml)
+
 ## Summary
 
 This package is an attempt to solve/speedup various annoyances that DJs encounter while using rekordbox. 
