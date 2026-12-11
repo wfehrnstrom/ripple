@@ -50,29 +50,38 @@ class TidalGateway:
     def _auth(self):
         """Authenticate with TIDAL endpoint using client credentials method documented here: https://developer.tidal.com/documentation/api-sdk/api-sdk-authorization.
         """
+        self.configuration = None
         self._client_credentials_auth()
 
     def _client_credentials_auth(self):
         """Authenticate using the client credentials flow."""
+
         token = None
         if self._token_expired():
-            token = self.get_token()
-            self._cache_token(token)
+            try:
+                token = self.get_token()
+                self._cache_token(token)
+            except (requests.RequestException, KeyError) as e:
+                log.error(e)
+                return None
 
         if not token:
             token = self._get_cached_token()
 
-        self.configuration = Configuration(access_token=token["access_token"])
+        if token:
+            self.configuration = Configuration(access_token=token["access_token"])
 
     def _token_expired(self):
         """Check whether the token used to authenticate this tidal client has expired."""
         if self.cached_token_path.exists():
             with open(self.cached_token_path) as token_file:
                 token_json = json.loads(token_file.read())
-                expiry_time = datetime.fromisoformat(token_json["expiry_time"])
-                if datetime.now() < expiry_time:
-                    return False
+                return self._token_json_expired(token_json)
         return True
+
+    def _token_json_expired(self, token_json):
+        expiry_time = datetime.fromisoformat(token_json["expiry_time"])
+        return datetime.now() > expiry_time
 
     def get_token(self):
         """Generate a token from tidal auth endpoint."""
@@ -86,7 +95,7 @@ class TidalGateway:
             "grant_type": "client_credentials",
         }
 
-        response = requests.post(url, params)
+        response = requests.post(url, params, timeout=10)
 
         if not response.ok:
             log.error("Login failed: %s", response.text)
